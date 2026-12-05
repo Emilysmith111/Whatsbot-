@@ -1,0 +1,18 @@
+{
+  "name": "dylion-world-whatsapp-bot",
+  "version": "1.0.0",
+  "description": "WhatsApp chat agent for Dylion World (Baileys, no database)",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc.9",
+    "pino": "^9.5.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}
