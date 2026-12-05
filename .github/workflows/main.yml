@@ -1,0 +1,80 @@
+name: W-Bot07
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */5 * * *'
+
+concurrency:
+  group: w-bot07
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Wait 25 seconds
+        run: sleep 25
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Restore session
+        run: |
+          rm -rf session_bot
+          if git ls-remote --exit-code --heads "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" session >/dev/null 2>&1; then
+            git clone --depth 1 --branch session "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" session_bot || mkdir -p session_bot
+            rm -rf session_bot/.git
+            echo "Session restored."
+          else
+            mkdir -p session_bot
+            echo "No saved session yet - empty folder created."
+          fi
+
+          cat > "$RUNNER_TEMP/save_session.sh" << 'SAVE'
+          #!/usr/bin/env bash
+          if [ ! -f session_bot/creds.json ]; then
+            echo "No creds.json yet - skipping session save."
+            exit 0
+          fi
+          TMP="$(mktemp -d)"
+          cp -r session_bot/. "$TMP/"
+          cd "$TMP"
+          git init -q -b session
+          git config user.name "wa-bot"
+          git config user.email "wa-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "session $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" session \
+            && echo "Session saved." || echo "Session save failed."
+          SAVE
+          chmod +x "$RUNNER_TEMP/save_session.sh"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run bot
+        timeout-minutes: 335
+        run: |
+          ( while true; do sleep 240; bash "$RUNNER_TEMP/save_session.sh" || true; done ) &
+          SAVER=$!
+          node index.js || true
+          kill $SAVER 2>/dev/null || true
+
+      - name: Save session (final)
+        if: always()
+        run: bash "$RUNNER_TEMP/save_session.sh" || true
